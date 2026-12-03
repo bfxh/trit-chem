@@ -1,5 +1,64 @@
 # Changelog
 
+## 0.6.0 (2026-12-03) - chain reactions and a stiff integrator
+
+### Added
+
+- **`stiff::sdirk2`** - two-stage, second-order, L-stable SDIRK2 (Alexander,
+  `gamma = 1 - 1/sqrt(2)`), with step-doubling error control, simplified Newton
+  on a frozen numerical Jacobian, dense LU with partial pivoting, and optional
+  non-negativity clamping. Built for radical networks whose fastest mode is
+  nanoseconds against a millisecond window, where fixed-step RK4 is unusable.
+- **`chain`** - elementary steps tagged initiation / propagation / branching /
+  termination with an explicit `carrier_delta`; `validate`, `step_rates`,
+  `derivatives_into`, `branching_report`, `state_at_pressure`,
+  `critical_pressure` and `simulate` on the stiff integrator.
+- **`mechanisms::H2_O2`** - a reduced four-step H2/O2 skeleton (GRI-Mech 3.0
+  reactions 2, 3, 33 and 38) that reproduces the second explosion limit.
+- CLI `chain steps | limit | run [T]`; `docs/CHAIN.md`; DESIGN section 5.
+
+### Decisions that carry numbers
+
+- The branching step `H + O2 -> O + OH` carries `delta = +2`, not `+1`: one
+  event plus `O + H2` and two `OH + H2` turns one H into three. Counting the
+  naive "radicals out minus in" gives +1 and **half** the critical pressure.
+  The declaration is pinned against the ODE by
+  `reported_net_matches_the_growth_rate_after_the_radical_transient`.
+- The third-body efficiencies are GRI's own line (`O2 0, H2O 0, CO 0.75,
+  CO2 1.5, C2H6 1.5, N2 0, AR 0`), so in a pure H2/O2 mixture `M = [H2]`;
+  this is what puts Pc at 111 Torr rather than 55 Torr.
+- Away from criticality the quasi-steady `f` overstates the true growth mode by
+  about 12% at 0.5 Pc, because `O + H2` runs at only ~16x the branching rate.
+  At `f = 0` the correction vanishes, so Pc is exact for the mechanism; the
+  test bound is 15%.
+
+### Verified
+
+- Pc(800 K, H2:O2 = 2:1) = **14804.6 Pa = 111.0 Torr = 0.1461 atm**, with the
+  net branching factor changing sign across it.
+- 2 ms from a 1e-9 M H seed: 68x growth at 0.5 Pc, flat at 1.0 Pc, six orders of
+  decay at 2.0 Pc.
+- `stiff` tests: analytic decay, eigenvalues -1/-2000, fast eigenvalue -1e6 not
+  limiting the step, Robertson to 1e5 s (mass to 1e-9, non-negative, y3 -> 1),
+  tolerance consistency.
+- Workspace: 85 tests pass; `cargo fmt --check`, clippy `-D warnings` and
+  `scripts/module_budget.py` clean.
+
+### Fixed
+
+- `Cargo.toml` and the README now say `MIT OR Apache-2.0`, matching `NOTICE.md`
+  and the `LICENSE-APACHE` file restored in 253263a; the manifests had been left
+  at MIT-only.
+
+### Limits
+
+- Isothermal, constant volume, forward-only; HO2 is a terminal sink; no thermal
+  initiation, no wall termination (so no first limit), no third limit, no
+  fall-off, no transport. Pc is a reduced-mechanism demonstration, not a safety
+  number.
+- SDIRK2 is second order with dense `O(n^3)` LU and a frozen Jacobian: fine for
+  tens of species, not for detailed mechanisms.
+
 ## 0.5.1 (2026-11-01) - boiling test batch; the entropy integral was the defect
 
 ### Fixed
@@ -287,4 +346,4 @@ First slice of the chemistry foundation for AE-ENGINE F0.
 
 Listed in `README.md` and `docs/DESIGN.md` §6: no activity coefficients, zero
 ion Cp, no phase transitions, forward-only cascade, non-stiff RK4, data licence
-gate before publishing.
+before publishing.
