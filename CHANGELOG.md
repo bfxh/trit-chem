@@ -346,4 +346,4 @@ First slice of the chemistry foundation for AE-ENGINE F0.
 
 Listed in `README.md` and `docs/DESIGN.md` §6: no activity coefficients, zero
 ion Cp, no phase transitions, forward-only cascade, non-stiff RK4, data licence
-before publishing.
+gate before publishing.
