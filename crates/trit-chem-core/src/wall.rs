@@ -318,6 +318,20 @@ mod tests {
     }
 
     #[test]
+    fn nitrogen_dilution_raises_both_limits() {
+        let m = with_wall(mechanisms::H2_O2, WallLoss::h2_o2(2.5));
+        let neat = [("H2", 2.0 / 3.0), ("O2", 1.0 / 3.0)];
+        let half = [("H2", 1.0 / 3.0), ("O2", 1.0 / 6.0), ("N2", 0.5)];
+        let (p1n, p2n) = peninsula(&m, &neat, 800.0).expect("neat window");
+        let (p1h, p2h) = peninsula(&m, &half, 800.0).expect("diluted window");
+        // M = [H2] (GRI zeroes N2), so halving [H2] doubles the total
+        // concentration at the second limit, i.e. doubles P2.
+        assert!((p2h / p2n - 2.0).abs() < 0.05, "P2 ratio {}", p2h / p2n);
+        // Branching is linear in [O2] while wall loss is not, so P1 ~ sqrt(2).
+        assert!((p1h / p1n - std::f64::consts::SQRT_2).abs() < 0.1);
+    }
+
+    #[test]
     fn the_chain_dies_below_the_first_limit_and_grows_inside_the_window() {
         use crate::stiff::StiffConfig;
 

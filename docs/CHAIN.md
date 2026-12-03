@@ -202,6 +202,27 @@ low-temperature branch alive through HO2 and H2O2 chemistry (`HO2 + H2`,
 `H2O2 + M`), which this skeleton deliberately lacks. Read the map as "where this
 reduction explodes", not as a phase diagram of hydrogen combustion.
 
+**Mixture and dilution.** GRI-Mech 3.0 zeroes the O2 and N2 efficiencies for
+`H + O2 + M` (`O2/ .00/ H2O/ .00/ CO/ .75/ CO2/1.50/ C2H6/1.50/ N2/ .00/
+AR/ .00/`), so in an H2/O2/N2 mixture the effective third body is just H2.
+Replacing half the reactants with N2 halves `[H2]`, which doubles the total
+concentration at the second limit and therefore doubles `P2`; `P1` rises by
+`sqrt(2)` because branching is linear in `[O2]` while wall loss is not.
+
+| x_N2 | P1/Torr | P2/Torr | width |
+| ---: | ---: | ---: | ---: |
+| 0.00 | 11.9 | 109.9 | 9.2x |
+| 0.25 | 13.7 | 146.9 | 10.7x |
+| 0.50 | 16.6 | 220.9 | 13.3x |
+| 0.75 | 23.2 | 443.0 | 19.1x |
+| 0.90 | 36.3 | 1109.3 | 30.6x |
+
+`chain dilution` prints the sweep. The counter-intuitive part is a property of
+GRI's efficiency line, not of nitrogen: real N2 does collisionally stabilize
+HO2, and a mechanism with `N2/1.0` would move the other way. That is why the
+mechanism carries an explicit, sourced efficiency table and why the diluent is
+a tracked species rather than a footnote.
+
 **What this model does not model.** `gamma = 1` is an upper bound: a seasoned
 or coated wall is less effective, which *lowers* `P1`; only H is lost (O, OH
 and HO2 also recombine, but H carries the chain); sphere geometry (a cylinder
@@ -295,6 +316,7 @@ cargo run -p trit-chem-cli -- chain limit          # f(P) sweep and Pc
 cargo run -p trit-chem-cli -- chain window         # wall loss, P1, P2, the window
 cargo run -p trit-chem-cli -- chain window 5.0     # same in a 10 cm diameter sphere
 cargo run -p trit-chem-cli -- chain peninsula      # both limits from 700 to 1600 K
+cargo run -p trit-chem-cli -- chain dilution       # both limits vs N2 fraction
 cargo run -p trit-chem-cli -- chain run            # SDIRK2 at 0.5 / 1 / 2 Pc
 ```
 

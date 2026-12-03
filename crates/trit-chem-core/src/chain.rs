@@ -466,7 +466,7 @@ pub mod mechanisms {
 
     use super::{ChainRole, ChainStep, Mechanism};
 
-    const H2_O2_SPECIES: &[&str] = &["H2", "O2", "H", "O", "OH", "H2O", "HO2"];
+    const H2_O2_SPECIES: &[&str] = &["H2", "O2", "H", "O", "OH", "H2O", "HO2", "N2"];
 
     /// GRI-Mech 3.0 third-body efficiencies for `H + O2 + M <=> HO2 + M`:
     /// O2, H2O, N2 and AR do not count; every other species counts as 1.
@@ -564,6 +564,8 @@ mod tests {
             "OH" => (1.0, 1.0),
             "H2O" => (2.0, 1.0),
             "HO2" => (1.0, 2.0),
+            // Inert diluent: carries no H or O, and no step touches it.
+            "N2" => (0.0, 0.0),
             other => panic!("atoms: unknown species {other}"),
         }
     }
@@ -572,7 +574,7 @@ mod tests {
     fn mechanism_is_well_formed() {
         let m = h2_o2();
         m.validate().unwrap();
-        assert_eq!(m.species.len(), 7);
+        assert_eq!(m.species.len(), 8);
         assert_eq!(m.steps.len(), 4);
         for step in m.steps {
             assert!(step.order() >= 2 && step.order() <= 3, "{}", step.label);

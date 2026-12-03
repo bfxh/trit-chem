@@ -442,6 +442,40 @@ fn chain(args: &[String]) {
             );
             println!("below Pc the H pool grows; above it H + O2 + M wins and the chain dies.");
         }
+        "dilution" => {
+            use trit_chem_core::wall::{WallLoss, peninsula, with_wall};
+
+            let radius: f64 = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(2.5);
+            let mw = with_wall(*m, WallLoss::h2_o2(radius));
+            println!("N2 dilution of H2:O2 = 2:1 at 800 K, sphere r = {radius} cm\n");
+            println!(
+                "{:>7} {:>8} {:>8} {:>11} {:>11} {:>10}  window",
+                "x_N2", "x_H2", "x_O2", "P1/Torr", "P2/Torr", "P2/P1"
+            );
+            for f in [0.0, 0.1, 0.25, 0.5, 0.75, 0.9] {
+                let x_h2 = 2.0 / 3.0 * (1.0 - f);
+                let x_o2 = 1.0 / 3.0 * (1.0 - f);
+                let mix = [("H2", x_h2), ("O2", x_o2), ("N2", f)];
+                match peninsula(&mw, &mix, 800.0) {
+                    Some((p1, p2)) => println!(
+                        "{:7.2} {:8.3} {:8.3} {:11.1} {:11.1} {:10.2}  open",
+                        f,
+                        x_h2,
+                        x_o2,
+                        p1 / 133.322,
+                        p2 / 133.322,
+                        p2 / p1
+                    ),
+                    None => println!(
+                        "{:7.2} {:8.3} {:8.3} {:>11} {:>11} {:>10}  closed",
+                        f, x_h2, x_o2, "-", "-", "-"
+                    ),
+                }
+            }
+            println!("\nGRI-Mech 3.0 zeroes the O2 and N2 efficiencies for H + O2 + M,");
+            println!("so nitrogen is not a third body here: dilution lowers the reactant");
+            println!("partial pressures but leaves M = [H2], which raises both limits.");
+        }
         "peninsula" => {
             use trit_chem_core::wall::{WallLoss, peninsula, with_wall};
 
@@ -570,7 +604,7 @@ fn chain(args: &[String]) {
         }
         other => {
             eprintln!(
-                "unknown chain subcommand {other:?}; use steps | limit | window [r_cm] [T] | peninsula [r_cm] | run [T]"
+                "unknown chain subcommand {other:?}; use steps | limit | window [r_cm] [T] | peninsula [r_cm] | dilution [r_cm] | run [T]"
             );
             std::process::exit(2);
         }

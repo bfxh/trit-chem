@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.8.0 (2026-12-03) - the inert diluent, and GRI's N2 quirk
+
+### Added
+
+- `N2` is a tracked species in the H2/O2 mechanism, so a run can carry a diluent
+  instead of assuming the vessel is all reactants. No step touches it and the
+  atom bookkeeping counts it as carrying nothing, but it sets the total
+  concentration and therefore the pressure seen by the wall model.
+- CLI `chain dilution [radius_cm]`: both limits against the N2 fraction at 800 K.
+
+### Verified
+
+| x_N2 | P1/Torr | P2/Torr |
+| ---: | ---: | ---: |
+| 0.00 | 11.9 | 109.9 |
+| 0.25 | 13.7 | 146.9 |
+| 0.50 | 16.6 | 220.9 |
+| 0.75 | 23.2 | 443.0 |
+| 0.90 | 36.3 | 1109.3 |
+
+- Halving the reactants with N2 **doubles** `P2` (109.9 -> 220.9 Torr), because
+  GRI's reaction-33 line zeroes N2 and O2 and leaves `M = [H2]`: half the `[H2]`
+  means twice the total concentration at the crossing. The test pins the factor
+  at 2 within 5%.
+- `P1` rises by `sqrt(2)` (11.9 -> 16.6 Torr), pinned to 10%: branching is linear
+  in `[O2]`, wall loss is not.
+- At 90% N2 the window is still open, 36-1109 Torr.
+
+### Notes
+
+The quirk belongs to GRI's efficiency line, not to nitrogen: real N2 does
+stabilize HO2, and a mechanism with `N2/1.0` would move the other way. That is
+why the table is explicit and sourced. See `docs/CHAIN.md` §5.
+
 ## 0.7.1 (2026-12-03) - the explosion peninsula over temperature
 
 ### Added
