@@ -5,7 +5,7 @@ Built as the chemistry foundation (AE-ENGINE `F0`) for the simulation game: real
 elements, real formation energies, reactions ranked by Gibbs energy instead of a
 hand-written recipe table.
 
-Status: **0.7.0, public.** 93 tests pass (`cargo test --workspace`).
+Status: **0.7.1, public.** 95 tests pass (`cargo test --workspace`).
 
 ## What works today
 
@@ -17,6 +17,7 @@ cargo run -p trit-chem-cli -- melt      # NaCl and Fe melting, phase at each T
 cargo run -p trit-chem-cli -- boil      # NaCl and Fe boiling / sublimation vs T
 cargo run -p trit-chem-cli -- chain limit  # H2/O2 second explosion limit
 cargo run -p trit-chem-cli -- chain window # wall loss: first limit and the window
+cargo run -p trit-chem-cli -- chain peninsula # both limits from 700 to 1600 K
 cargo run -p trit-chem-cli -- chain run    # stiff SDIRK2 chain simulation
 
 == ranked by standard dG at 298.15 K (kJ per extent unit) ==
@@ -73,6 +74,10 @@ P1 = 1592.8 Pa = 11.9 Torr = 0.0157 atm
 P2 = 14648.4 Pa = 109.9 Torr = 0.1446 atm
 explosive window: 12-110 Torr (ratio 9.20)
 ```
+
+`chain peninsula` sweeps both limits over temperature. The window opens above
+about 750 K (closed at 700 K in this reduction) and widens fast: 7.6-420 Torr at
+900 K, 3.7 Torr-8.4 atm at 1200 K, 2.5 Torr-71 atm at 1600 K.
 
 `docs/CHAIN.md` carries the derivations (including why the branching step is
 `+2`, not `+1`, and why `P1 ∝ 1/R`) and the limits.

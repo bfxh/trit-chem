@@ -442,6 +442,31 @@ fn chain(args: &[String]) {
             );
             println!("below Pc the H pool grows; above it H + O2 + M wins and the chain dies.");
         }
+        "peninsula" => {
+            use trit_chem_core::wall::{WallLoss, peninsula, with_wall};
+
+            let radius: f64 = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(2.5);
+            let mw = with_wall(*m, WallLoss::h2_o2(radius));
+            println!("H2/O2 explosion peninsula, H2:O2 = 2:1, sphere r = {radius} cm\n");
+            println!(
+                "{:>6} {:>11} {:>11} {:>10}  window",
+                "T/K", "P1/Torr", "P2/Torr", "P2/P1"
+            );
+            for k in 0..=18 {
+                let tk = 700.0 + 50.0 * k as f64;
+                match peninsula(&mw, &mix, tk) {
+                    Some((p1, p2)) => println!(
+                        "{tk:6.0} {:11.1} {:11.1} {:10.2}  open",
+                        p1 / 133.322,
+                        p2 / 133.322,
+                        p2 / p1
+                    ),
+                    None => println!("{tk:6.0} {:>11} {:>11} {:>10}  closed", "-", "-", "-"),
+                }
+            }
+            println!("\nBelow the closing temperature no pressure explodes: wall loss");
+            println!("(1/P) and third-body loss (P^2) overlap before branching wins.");
+        }
         "window" => {
             use trit_chem_core::wall::{WallLoss, crossing, with_wall};
 
@@ -545,7 +570,7 @@ fn chain(args: &[String]) {
         }
         other => {
             eprintln!(
-                "unknown chain subcommand {other:?}; use steps | limit | window [r_cm] [T] | run [T]"
+                "unknown chain subcommand {other:?}; use steps | limit | window [r_cm] [T] | peninsula [r_cm] | run [T]"
             );
             std::process::exit(2);
         }

@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.7.1 (2026-12-03) - the explosion peninsula over temperature
+
+### Added
+
+- `wall::peninsula` - both limits at once, or `None` when the window is closed.
+  A single bracket cannot find them: `f(P)` changes sign twice, so a bracket
+  spanning both crossings has the same sign at its ends. The scan walks a
+  logarithmic grid from 1 Pa to 1e8 Pa for the rising crossing, then bisects
+  downward for the falling one.
+- CLI `chain peninsula [radius_cm]`: the pair from 700 to 1600 K in 50 K steps.
+
+### Verified
+
+| T/K | P1/Torr | P2/Torr | width |
+| ---: | ---: | ---: | ---: |
+| 750 | 18.1 | 45.2 | 2.5x |
+| 800 | 11.9 | 109.9 | 9.2x |
+| 900 | 7.6 | 420 | 55x |
+| 1200 | 3.7 | 6407 | 1722x |
+| 1600 | 2.5 | 53846 | 21900x |
+
+- `P1` falls with temperature (`k38` grows) and `P2` rises faster, so the window
+  widens monotonically; tests pin both directions at 800 -> 900 K.
+- The window closes below about 750 K: at 700 K no pressure in range has a
+  positive net factor. That is the four-step reduction losing the HO2/H2O2
+  low-temperature branch, not a property of H2/O2; the test pins the closure so
+  a future mechanism change cannot hide it.
+
 ## 0.7.0 (2026-12-03) - the first explosion limit
 
 ### Added

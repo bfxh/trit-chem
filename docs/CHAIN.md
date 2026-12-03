@@ -184,6 +184,24 @@ Scaling laws the tests pin:
   why weak mixtures are harder to ignite at low pressure.
 - `k_w ∝ 1/P` and `k_w ∝ 1/R^2`, both exact to `1e-9`.
 
+**The peninsula vs temperature.** `chain peninsula` sweeps both limits:
+
+| T/K | P1/Torr | P2/Torr | width |
+| ---: | ---: | ---: | ---: |
+| 750 | 18.1 | 45.2 | 2.5x |
+| 800 | 11.9 | 109.9 | 9.2x |
+| 900 | 7.6 | 420 | 55x |
+| 1200 | 3.7 | 6407 | 1722x |
+| 1600 | 2.5 | 53846 | 21900x |
+
+`P1` falls because `k38` grows with temperature; `P2` rises because the branching
+rate grows faster than the third-body step. Below about 750 K the window closes:
+at 700 K no pressure in 1 Pa - 1e8 Pa has a positive net factor. That closure is
+a property of the four-step reduction, not of H2/O2 - the real system keeps a
+low-temperature branch alive through HO2 and H2O2 chemistry (`HO2 + H2`,
+`H2O2 + M`), which this skeleton deliberately lacks. Read the map as "where this
+reduction explodes", not as a phase diagram of hydrogen combustion.
+
 **What this model does not model.** `gamma = 1` is an upper bound: a seasoned
 or coated wall is less effective, which *lowers* `P1`; only H is lost (O, OH
 and HO2 also recombine, but H carries the chain); sphere geometry (a cylinder
@@ -276,6 +294,7 @@ cargo run -p trit-chem-cli -- chain steps          # the four rows and k(800 K)
 cargo run -p trit-chem-cli -- chain limit          # f(P) sweep and Pc
 cargo run -p trit-chem-cli -- chain window         # wall loss, P1, P2, the window
 cargo run -p trit-chem-cli -- chain window 5.0     # same in a 10 cm diameter sphere
+cargo run -p trit-chem-cli -- chain peninsula      # both limits from 700 to 1600 K
 cargo run -p trit-chem-cli -- chain run            # SDIRK2 at 0.5 / 1 / 2 Pc
 ```
 

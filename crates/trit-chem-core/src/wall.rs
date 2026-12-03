@@ -165,6 +165,65 @@ pub fn crossing(
     Some(0.5 * (lo + hi))
 }
 
+/// Both explosion limits at `temperature`, or `None` when the window is closed.
+///
+/// Scans a logarithmic pressure grid for a rising net-branching crossing (the
+/// first limit), then bisects between it and 1e7 Pa for the falling one (the
+/// second limit). A single bracket cannot be used: the net factor changes sign
+/// twice, so a bracket that spans both crossings has the same sign at its ends.
+pub fn peninsula(
+    mechanism: &Mechanism,
+    mix: &[(&'static str, f64)],
+    temperature: f64,
+) -> Option<(f64, f64)> {
+    let net = |p: f64| {
+        let c = mechanism.state_at_pressure(mix, temperature, p);
+        mechanism.branching_report(&c, temperature).map(|r| r.net)
+    };
+    let bisect = |mut lo: f64, mut hi: f64| -> Option<f64> {
+        let mut sl = net(lo)? > 0.0;
+        let sh = net(hi)? > 0.0;
+        if sl == sh {
+            return None;
+        }
+        for _ in 0..80 {
+            let mid = 0.5 * (lo + hi);
+            if mid == lo || mid == hi {
+                break;
+            }
+            let sm = net(mid)? > 0.0;
+            if sm == sl {
+                lo = mid;
+                sl = sm;
+            } else {
+                hi = mid;
+            }
+        }
+        Some(0.5 * (lo + hi))
+    };
+
+    // Rising crossing on a logarithmic grid from 1 Pa to 1e8 Pa.
+    let mut p1 = None;
+    let mut lo = 1.0_f64;
+    let mut lo_net = net(lo)?;
+    for k in 1..=320 {
+        let p = 10.0_f64.powf(k as f64 * 8.0 / 320.0);
+        let n = net(p)?;
+        if lo_net < 0.0 && n > 0.0 {
+            p1 = bisect(lo, p);
+            break;
+        }
+        lo = p;
+        lo_net = n;
+    }
+    let p1 = p1?;
+    // Just inside the window the net factor is positive; from there up, find
+    // the falling crossing. If it never turns over below 1e8 Pa there is no
+    // second limit in range.
+    let p2 = bisect(p1 * 1.01, 1e8)?;
+    Some((p1, p2))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -239,6 +298,23 @@ mod tests {
         let p1a = crossing(&a, MIX, 800.0, 10.0, 5_000.0).expect("first limit");
         let p1b = crossing(&b, MIX, 800.0, 10.0, 5_000.0).expect("first limit");
         assert!((p1a / p1b - 2.0).abs() < 0.1, "{} vs {}", p1a, p1b);
+    }
+
+    #[test]
+    fn the_peninsula_widens_with_temperature() {
+        let m = with_wall(mechanisms::H2_O2, WallLoss::h2_o2(2.5));
+        let (p1_800, p2_800) = peninsula(&m, MIX, 800.0).expect("800 K window");
+        let (p1_900, p2_900) = peninsula(&m, MIX, 900.0).expect("900 K window");
+        // The first limit follows the branching rate down, the second one up.
+        assert!(p1_900 < p1_800, "P1 {p1_900} vs {p1_800}");
+        assert!(p2_900 > p2_800, "P2 {p2_900} vs {p2_800}");
+    }
+
+    #[test]
+    fn the_window_closes_at_low_temperature() {
+        let m = with_wall(mechanisms::H2_O2, WallLoss::h2_o2(2.5));
+        assert!(peninsula(&m, MIX, 700.0).is_none());
+        assert!(peninsula(&m, MIX, 800.0).is_some());
     }
 
     #[test]
