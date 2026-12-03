@@ -64,6 +64,54 @@ impl ShomateBlock {
     }
 }
 
+/// One NASA-7 polynomial range `[lo, hi]` in kelvin.
+///
+/// `Cp/R = a1 + a2 T + a3 T^2 + a4 T^3 + a5 T^4`, `H/RT` and `S/R` as below.
+/// This is the format every combustion mechanism ships (GRI-Mech, NASA Glenn),
+/// and it carries a `T^4` term that Shomate does not, so it gets its own variant
+/// instead of being squeezed into the Shomate fit.
+#[derive(Clone, Copy, Debug)]
+pub struct Nasa7Block {
+    /// Lower temperature bound, K.
+    pub lo: f64,
+    /// Upper temperature bound, K.
+    pub hi: f64,
+    /// Coefficients `[a1 .. a7]`.
+    pub a: [f64; 7],
+}
+
+impl Nasa7Block {
+    fn h_over_rt(&self, t: f64) -> f64 {
+        let a = &self.a;
+        a[0] + a[1] * t / 2.0
+            + a[2] * t * t / 3.0
+            + a[3] * t * t * t / 4.0
+            + a[4] * t.powi(4) / 5.0
+            + a[5] / t
+    }
+
+    fn s_over_r(&self, t: f64) -> f64 {
+        let a = &self.a;
+        a[0] * t.ln()
+            + a[1] * t
+            + a[2] * t * t / 2.0
+            + a[3] * t * t * t / 3.0
+            + a[4] * t.powi(4) / 4.0
+            + a[6]
+    }
+
+    /// Heat capacity at `t`, J/(mol K).
+    pub fn cp(&self, t: f64) -> f64 {
+        let a = &self.a;
+        R * (a[0] + a[1] * t + a[2] * t * t + a[3] * t * t * t + a[4] * t.powi(4))
+    }
+
+    /// Absolute standard entropy, J/(mol K).
+    fn s_abs(&self, t: f64) -> f64 {
+        R * self.s_over_r(t)
+    }
+}
+
 /// Temperature model for one species.
 #[derive(Clone, Copy, Debug)]
 pub enum Cp {
@@ -71,6 +119,8 @@ pub enum Cp {
     Const(f64),
     /// Piecewise Shomate fits, ordered by `lo`.
     Shomate(&'static [ShomateBlock]),
+    /// Piecewise NASA-7 polynomials, ordered by `lo`.
+    Nasa7(&'static [Nasa7Block]),
 }
 
 impl Cp {
@@ -81,7 +131,7 @@ impl Cp {
     /// so the extrapolation that matters in practice is the one above `hi`.
     pub fn block_for(&self, t: f64) -> Option<&'static ShomateBlock> {
         match self {
-            Cp::Const(_) => None,
+            Cp::Const(_) | Cp::Nasa7(_) => None,
             Cp::Shomate(blocks) => {
                 let dist = |b: &ShomateBlock| (b.lo - t).max(t - b.hi).max(0.0);
                 blocks
@@ -92,11 +142,26 @@ impl Cp {
         }
     }
 
+    /// Pick the NASA-7 range covering `t`, or the nearest one.
+    pub fn nasa_at(&self, t: f64) -> Option<&'static Nasa7Block> {
+        match self {
+            Cp::Nasa7(blocks) => {
+                let dist = |b: &Nasa7Block| (b.lo - t).max(t - b.hi).max(0.0);
+                blocks
+                    .iter()
+                    .find(|b| t >= b.lo && t <= b.hi)
+                    .or_else(|| blocks.iter().min_by(|x, y| dist(x).total_cmp(&dist(y))))
+            }
+            _ => None,
+        }
+    }
+
     /// Heat capacity at `t`, J/(mol K).
     pub fn cp(&self, t: f64) -> f64 {
         match self {
             Cp::Const(c) => *c,
             Cp::Shomate(_) => self.block_for(t).map_or(0.0, |b| b.cp(t)),
+            Cp::Nasa7(_) => self.nasa_at(t).map_or(0.0, |b| b.cp(t)),
         }
     }
 
@@ -112,6 +177,17 @@ impl Cp {
             Cp::Shomate(_) => match self.block_for(t) {
                 Some(b) => b.h_rel(t),
                 None => 0.0,
+            },
+            // NASA-7 ranges carry their own `a6`/`a7`, so their zero of H and S
+            // differs slightly (O atom: `a6` shifts by 95 K between ranges, and
+            // evaluating each range against its own 298 K reference put a
+            // 0.09 kJ/mol step in H at the 1000 K seam). Anchor both to the
+            // range that contains 298.15 K, which is also the row's hf/s source.
+            Cp::Nasa7(blocks) => match (self.nasa_at(t), blocks.first()) {
+                (Some(b), Some(first)) => {
+                    R * (t * b.h_over_rt(t) - T0 * first.h_over_rt(T0)) / 1000.0
+                }
+                _ => 0.0,
             },
         }
     }
@@ -154,6 +230,13 @@ impl Cp {
                     .sum();
                 if t < T0 { -sum } else { sum }
             }
+            // The NASA-7 fits carry no (T0) offsets, so the difference of the
+            // two antiderivatives is exactly S(T) - S(298.15).
+            // Same reference convention as H: one zero for the whole row.
+            Cp::Nasa7(blocks) => match (self.nasa_at(t), blocks.first()) {
+                (Some(b), Some(first)) => b.s_abs(t) - first.s_abs(T0),
+                _ => 0.0,
+            },
         }
     }
 }
@@ -201,6 +284,37 @@ mod tests {
             (ds - 75.291 * (373.15_f64 / 298.15).ln()).abs() < 1e-9,
             "{ds}"
         );
+    }
+
+    /// The radical rows are GRI's own NASA-7 fits: H and S must be continuous
+    /// across the 1000 K seam, the table's 298.15 K values must be the fit's,
+    /// and H2O2 must carry a real heat capacity (43 J/(mol K) at room
+    /// temperature, 61 J/(mol K) at 1000 K) instead of a constant.
+    #[test]
+    fn nasa7_radicals_carry_gri_fits() {
+        let db = crate::species::Db::standard();
+        for id in ["H(g)", "O(g)", "OH(g)", "HO2(g)", "H2O2(g)"] {
+            let i = db.index(id).unwrap_or_else(|| panic!("{id} missing"));
+            let sp = db.get(i);
+            assert!(matches!(sp.cp, Cp::Nasa7(_)), "{id} is not a NASA-7 row");
+            assert!(sp.cp.h_rel_kj(T0).abs() < 1e-9, "{id}: H(298) != hf298");
+            assert!(sp.cp.s_rel(T0).abs() < 1e-9, "{id}: S(298) != s298");
+            let dh = sp.cp.h_rel_kj(1000.1) - sp.cp.h_rel_kj(999.9);
+            let ds = sp.cp.s_rel(1000.1) - sp.cp.s_rel(999.9);
+            assert!(
+                dh.abs() < 0.05,
+                "{id}: H jumps {dh} kJ across the 1000 K seam"
+            );
+            assert!(
+                ds.abs() < 0.5,
+                "{id}: S jumps {ds} J across the 1000 K seam"
+            );
+        }
+        let i = db.index("H2O2(g)").unwrap();
+        let cp298 = db.get(i).cp.cp(T0);
+        assert!((cp298 - 43.0).abs() < 1.5, "Cp(H2O2, 298) = {cp298}");
+        let cp1000 = db.get(i).cp.cp(1000.0);
+        assert!((cp1000 - 61.4).abs() < 2.0, "Cp(H2O2, 1000) = {cp1000}");
     }
 
     /// NIST fits some phases only from their melting or boiling point upward

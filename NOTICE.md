@@ -39,6 +39,10 @@
   Arrhenius 参数与第三体效率，逐条注明于
   `crates/trit-chem-core/src/chain.rs`；只转录公开数值并引用，不再分发其文件。
   数值交叉核对 Cantera `data/gri30.yaml`。
+- **热化学系数**：H、O、OH、HO2、H2O2 的 NASA-7 多项式转录自 GRI-Mech 3.0 的
+  thermo 段（Cantera `data/gri30.yaml`），以数值形式保存在
+  `data/external/nasa7.json`；同样只转录公开数值并引用，不分发其文件。
+  其余物种的 Shomate 系数来自 NIST WebBook / NIST-JANAF（Chase 1998）。
 - **依赖**：第三方 crate 与工具链按其各自许可（见 `Cargo.lock`、`deny.toml`）；
   本仓的双许可授权不覆盖这些依赖，也不改变它们的许可。
 

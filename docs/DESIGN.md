@@ -79,6 +79,16 @@ looks plausible in spot checks; the self-consistency test catches it.
 
 * NIST Shomate blocks (8 coefficients, up to three ranges per species) from
   NIST-JANAF via the WebBook, fetched by `scripts/fetch_shomate.py`.
+* NASA-7 polynomials (7 coefficients, two ranges: 200-1000 and 1000-3500 K) for
+  the radical and peroxide rows H, O, OH, HO2 and H2O2, taken from GRI-Mech
+  3.0's own thermo section (`scripts/fetch_nasa7.py`, reading Cantera's
+  `data/gri30.yaml`). Shomate has no `T^4` term, so the format gets its own
+  `Cp::Nasa7` variant instead of a refit. The two ranges carry slightly
+  different `a6`, so H and S are anchored to the range that contains 298.15 K;
+  giving each range its own 298 K reference put a 0.09 kJ/mol step in H for the
+  O atom at the 1000 K seam. The row's `hf298`/`s298` values are evaluated from
+  that same fit, which makes the `dGf` recomputation exact rather than a
+  rounding contest.
 * If a temperature falls outside every fitted range, the nearest block is used
   and the result is extrapolated. This is a documented approximation, not an
   error state. Water vapour, for example, has no NIST fit below 500 K.

@@ -40,7 +40,7 @@ pub use reaction::{Reaction, ReactionError, Term};
 pub use species::{Db, SPECIES, Species};
 pub use state::{ActivityModel, State};
 pub use stiff::{StiffConfig, StiffError, StiffReport, sdirk2};
-pub use thermo::{Cp, R, ShomateBlock, T0};
+pub use thermo::{Cp, Nasa7Block, R, ShomateBlock, T0};
 pub use wall::WallLoss;
 
 /// Crate version, mirrored into CLI diagnostics.

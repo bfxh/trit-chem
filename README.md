@@ -5,7 +5,7 @@ Built as the chemistry foundation (AE-ENGINE `F0`) for the simulation game: real
 elements, real formation energies, reactions ranked by Gibbs energy instead of a
 hand-written recipe table.
 
-Status: **0.8.0, public.** 96 tests pass (`cargo test --workspace`).
+Status: **0.9.0, public.** 97 tests pass (`cargo test --workspace`).
 
 ## What works today
 
@@ -40,8 +40,8 @@ Delivered in M0:
 | Piece | Content |
 | --- | --- |
 | Elements | all 118, with Pauling electronegativity, first ionization energy, radius, outer-shell electrons, oxidation states, phase/melt/boil/density |
-| Thermodynamics | standard-state H, S, Cp, G; NIST Shomate fits where available, constant Cp otherwise |
-| Species | 56 species (inorganic gases, metals, oxides, aqueous ions, molten and vapour salt/iron) with dHf/dGf/S at 25 C |
+| Thermodynamics | standard-state H, S, Cp, G; NIST Shomate fits where available, NASA-7 for the GRI radical rows, constant Cp otherwise |
+| Species | 61 species (inorganic gases, H/O/OH/HO2/H2O2, metals, oxides, aqueous ions, molten and vapour salt/iron) with dHf/dGf/S at 25 C |
 | Activities | Davies ionic-strength correction (switchable to ideal); ionic strength reported by the CLI |
 | Reactions | element + charge balance checking, dG/dH/dS, K, reaction quotient |
 | Kinetics | Arrhenius rate constants, mass action, fixed-step RK4, adaptive L-stable SDIRK2 for stiff networks, radical chain bookkeeping |
@@ -153,7 +153,8 @@ scripts/                  data generators (run from the repo root)
 python scripts/fetch_elements.py   # pinned mendeleev wheel -> elements.json
 python scripts/gen_elements.py     # elements.json -> elements_data.rs
 python scripts/fetch_shomate.py    # NIST WebBook -> shomate.json
-python scripts/gen_thermo.py       # curated table + shomate.json -> species_data.rs
+python scripts/fetch_nasa7.py      # GRI-Mech 3.0 thermo -> nasa7.json (--file for an offline copy)
+python scripts/gen_thermo.py       # curated table + shomate.json + nasa7.json -> species_data.rs
 cargo test --workspace
 ```
 

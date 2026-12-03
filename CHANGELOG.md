@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.9.0 (2026-12-03) - the radicals enter the library
+
+### Added
+
+- `Cp::Nasa7`: NASA-7 polynomials (7 coefficients, two ranges) as a second
+  temperature model next to Shomate. Shomate has no `T^4` term, so the format
+  every combustion mechanism ships cannot be squeezed into it.
+- Five species rows taken from GRI-Mech 3.0's own thermo section:
+  `H(g)`, `O(g)`, `OH(g)`, `HO2(g)`, `H2O2(g)`. `hf298`/`s298`/`dgf298` are
+  evaluated from those fits at 298.15 K, so the `dGf` consistency gate is exact
+  instead of a rounding contest. 56 -> 61 species.
+- `scripts/fetch_nasa7.py` (network, or `--file` for a local `gri30.yaml`)
+  and `data/external/nasa7.json`.
+
+### Verified
+
+- H and S are continuous across the 1000 K seam to better than 0.05 kJ/mol and
+  0.5 J/(mol K) for all five rows. The first version referenced each range to
+  its own 298.15 K value and put a 0.09 kJ/mol step in H for the O atom: the
+  ranges carry slightly different `a6`. Both are now anchored to the range that
+  contains 298.15 K.
+- `Cp(H2O2, 298.15 K) = 42.4 J/(mol K)` and `Cp(H2O2, 1000 K) = 61.4`, i.e. a
+  real heat capacity, not a constant.
+- Bond-energy cross-check from the new rows: `H2O2 -> 2 OH` costs 214.6 kJ/mol
+  and `HO2 -> H + O2` costs 205.4 kJ/mol, the peroxide O-O and the H-O2 bond
+  strengths.
+
+### Notes
+
+- The chain mechanism still uses the four-step skeleton; these rows exist so a
+  peroxide branch can be added with a defensible reverse rate
+  (`dGf(H2O2)` was the missing input). That is the next step, not this one.
+
 ## 0.8.0 (2026-12-03) - the inert diluent, and GRI's N2 quirk
 
 ### Added
