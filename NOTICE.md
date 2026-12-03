@@ -35,6 +35,10 @@
 
 - **主体实现**：bfxh (lbx13)，2026-10-31 起。
 - **上游 / 第三方代码**：无。本仓代码为原创实现，未复制第三方源码。
+- **动力学常数**：GRI-Mech 3.0（Smith et al., 1999）第 2、3、33、38 号反应的
+  Arrhenius 参数与第三体效率，逐条注明于
+  `crates/trit-chem-core/src/chain.rs`；只转录公开数值并引用，不再分发其文件。
+  数值交叉核对 Cantera `data/gri30.yaml`。
 - **依赖**：第三方 crate 与工具链按其各自许可（见 `Cargo.lock`、`deny.toml`）；
   本仓的双许可授权不覆盖这些依赖，也不改变它们的许可。
 

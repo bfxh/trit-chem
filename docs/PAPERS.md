@@ -69,6 +69,23 @@ for M1/M2: build the same mechanism in Cantera and compare.
 *Citation only.* Mechanism files and the stiff-integrator conventions combustion
 workflows expect.
 
+**G. P. Smith, D. M. Golden, M. Frenklach, N. W. Moriarty, B. Eiteneer,
+M. Goldenberg, C. T. Bowman, R. K. Hanson, S. Song, W. C. Gardiner, Jr.,
+V. V. Lissianski, Z. Qin, GRI-Mech 3.0.**
+<http://combustion.berkeley.edu/gri-mech/> — the four H2/O2 rows in
+`mechanisms::H2_O2` (reactions 2, 3, 33, 38) and the third-body efficiency line
+for reaction 33 are transcribed from `grimech30.dat` (1999-07-30) and cross-checked
+against Cantera's `data/gri30.yaml`. See `docs/CHAIN.md`.
+
+**R. Alexander, Diagonally implicit Runge-Kutta methods for stiff ODEs.**
+SIAM J. Numer. Anal. 14, 1006 (1977). *Citation only.* The SDIRK2 coefficients
+(`gamma = 1 - 1/sqrt(2)`) used by `stiff.rs`.
+
+**E. Hairer, G. Wanner, Solving Ordinary Differential Equations II: Stiff and
+Differential-Algebraic Problems, 2nd ed.** Springer (1996). *Citation only.*
+Step-doubling error control, Newton convergence and the practical limits
+documented in `stiff.rs`.
+
 ## D. Solutions and electrolytes
 
 **P. Debye, E. Hückel, Zur Theorie der Elektrolyte.** Phys. Z. 24, 185 (1923).
