@@ -18,6 +18,7 @@ fn main() {
         "melt" => melt(),
         "boil" => boil(),
         "check" => check(),
+        "chain" => chain(&args[1..]),
         "elements" => {
             for a in &args[1..] {
                 match element::by_symbol(a) {
@@ -60,7 +61,7 @@ fn main() {
         }
         other => {
             eprintln!(
-                "unknown command {other:?}; use demo | kiln | phase | melt | check | elements | thermo"
+                "unknown command {other:?}; use demo | kiln | phase | melt | boil | check | chain | elements | thermo"
             );
             std::process::exit(2);
         }
@@ -346,6 +347,148 @@ fn boil() {
                 p(dg_v),
                 p(dg_s)
             );
+        }
+    }
+}
+
+fn chain(args: &[String]) {
+    use trit_chem_core::chain::mechanisms;
+    use trit_chem_core::stiff::StiffConfig;
+
+    let m = &mechanisms::H2_O2;
+    m.validate()
+        .expect("built-in mechanism must be well formed");
+    let sub = args.first().map(String::as_str).unwrap_or("limit");
+    let t: f64 = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(800.0);
+    let mix = [("H2", 2.0 / 3.0), ("O2", 1.0 / 3.0)];
+
+    match sub {
+        "steps" => {
+            println!("mechanism: {} at {t} K", m.name);
+            println!("carrier:   {}", m.carrier);
+            println!("species:   {}", m.species.join(", "));
+            println!("source:    {}", m.source);
+            println!();
+            println!(
+                "{:<3} {:<24} {:<12} {:>11} {:>11} {:>6} {:>9}  source",
+                "#", "step", "role", "k(T)", "A", "n", "Ea/cal"
+            );
+            for (i, s) in m.steps.iter().enumerate() {
+                let eq: String = s
+                    .reactants
+                    .iter()
+                    .map(|(name, nu)| {
+                        if *nu == 1.0 {
+                            (*name).to_string()
+                        } else {
+                            format!("{nu} {name}")
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" + ");
+                let prod: String = s
+                    .products
+                    .iter()
+                    .map(|(name, nu)| {
+                        if *nu == 1.0 {
+                            (*name).to_string()
+                        } else {
+                            format!("{nu} {name}")
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" + ");
+                println!(
+                    "{:<3} {:<24} {:<12} {:>11.3e} {:>11.3e} {:>6.2} {:>9.0}  {}",
+                    i + 1,
+                    format!("{eq} -> {prod}"),
+                    s.role.label(),
+                    s.k(t),
+                    s.a,
+                    s.n,
+                    s.ea_cal,
+                    s.source
+                );
+                println!("    carrier delta: {:+.0}", s.carrier_delta);
+            }
+            println!("\n{}", m.notes);
+        }
+        "limit" => {
+            println!("H2/O2 net branching factor at {t} K, H2:O2 = 2:1\n");
+            println!(
+                "{:>8} {:>10} {:>11} {:>12} {:>12} {:>11}  verdict",
+                "P/atm", "P/Pa", "[H2]/M", "branch/s", "term/s", "net 1/s"
+            );
+            for p_atm in [0.02, 0.05, 0.1, 0.15, 0.2, 0.3, 0.5, 1.0] {
+                let p = p_atm * 101_325.0;
+                let c = m.state_at_pressure(&mix, t, p);
+                let rep = m.branching_report(&c, t).expect("carrier present");
+                println!(
+                    "{:8.3} {:10.0} {:11.3e} {:12.1} {:12.1} {:11.1}  {:?}",
+                    p_atm,
+                    p,
+                    c[m.index("H2").unwrap()],
+                    rep.branching,
+                    rep.termination,
+                    rep.net,
+                    rep.verdict
+                );
+            }
+            let pc = m.critical_pressure(&mix, t, 1e2, 1e6).expect("bracket");
+            println!(
+                "\nPc = {pc:.1} Pa = {:.1} Torr = {:.4} atm",
+                pc / 133.322,
+                pc / 101_325.0
+            );
+            println!("below Pc the H pool grows; above it H + O2 + M wins and the chain dies.");
+        }
+        "run" => {
+            let pc = m.critical_pressure(&mix, t, 1e2, 1e6).expect("bracket");
+            println!("SDIRK2 integration of the 4-step H2/O2 mechanism at {t} K");
+            println!("Pc = {pc:.1} Pa; seed [H] = 1e-9 M\n");
+            println!(
+                "{:>6} {:>7} {:>11} {:>11} {:>11} {:>11} {:>11} {:>12}",
+                "P/Pc", "t/ms", "[H]", "[O]", "[OH]", "[H2O]", "[HO2]", "steps"
+            );
+            let cfg = StiffConfig {
+                rtol: 1e-8,
+                atol: 1e-16,
+                h_init: 1e-10,
+                h_min: 1e-16,
+                h_max: 1e-4,
+                max_steps: 100_000,
+                newton_tol: 1e-12,
+                nonnegative: true,
+                ..StiffConfig::default()
+            };
+            for factor in [0.5, 1.0, 2.0] {
+                let p = pc * factor;
+                let mut c = m.state_at_pressure(&mix, t, p);
+                let mut prev = 0.0;
+                for target in [2.5e-4, 5.0e-4, 1.0e-3, 2.0e-3] {
+                    let run = m.simulate(&c, prev, target, t, &cfg).expect("simulation");
+                    c = run.c;
+                    let g = |name: &str| c[m.index(name).unwrap()];
+                    println!(
+                        "{:6.2} {:7.3} {:11.3e} {:11.3e} {:11.3e} {:11.3e} {:11.3e} {:>6} (+{} rej)",
+                        factor,
+                        target * 1e3,
+                        g("H"),
+                        g("O"),
+                        g("OH"),
+                        g("H2O"),
+                        g("HO2"),
+                        run.report.steps,
+                        run.report.rejected
+                    );
+                    prev = target;
+                }
+                println!();
+            }
+        }
+        other => {
+            eprintln!("unknown chain subcommand {other:?}; use steps | limit | run [T]");
+            std::process::exit(2);
         }
     }
 }
