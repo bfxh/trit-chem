@@ -132,6 +132,8 @@ pub struct Mechanism {
     pub third_body: &'static [(&'static str, f64)],
     /// Elementary steps.
     pub steps: &'static [ChainStep],
+    /// Optional carrier loss at the vessel wall (`crate::wall::WallLoss`).
+    pub wall: Option<crate::wall::WallLoss>,
     /// Provenance of the whole mechanism.
     pub source: &'static str,
     /// What the reduction does and does not model.
@@ -330,6 +332,12 @@ impl Mechanism {
                 }
             }
         }
+        if let Some(wall) = self.wall
+            && let Some(i) = self.index(self.carrier)
+        {
+            let c_total: f64 = c.iter().sum();
+            out[i] -= wall.rate(temperature, c_total) * c[i];
+        }
     }
 
     /// Net branching at `c`, or `None` when the carrier is absent.
@@ -347,6 +355,10 @@ impl Mechanism {
             } else if step.carrier_delta < 0.0 {
                 termination += -step.carrier_delta * rate / c[carrier];
             }
+        }
+        if let Some(wall) = self.wall {
+            let c_total: f64 = c.iter().sum();
+            termination += wall.rate(temperature, c_total);
         }
         let net = branching - termination;
         let tolerance = 1e-6 * (branching.abs() + termination.abs()).max(1.0);
@@ -524,6 +536,7 @@ pub mod mechanisms {
         carrier: "H",
         third_body: H2_O2_THIRD_BODY,
         steps: H2_O2_STEPS,
+        wall: None,
         source: "GRI-Mech 3.0 (Smith et al., 1999), reactions 2, 3, 33 and 38",
         notes: "Reduced second-limit skeleton; HO2 is a terminal sink; no thermal initiation.",
     };

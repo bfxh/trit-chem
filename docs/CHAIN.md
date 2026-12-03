@@ -1,4 +1,4 @@
-# Chain reactions and the second explosion limit
+# Chain reactions: both explosion limits
 
 `chain.rs` adds radical chain bookkeeping and a reduced H2/O2 mechanism;
 `stiff.rs` adds the implicit integrator that makes the simulation possible.
@@ -129,18 +129,70 @@ measured `d ln[H]/dt = 2171 1/s`. At `f = 0` the correction vanishes
 identically, so **Pc is exact for this mechanism**. The test tolerance is 15%,
 which still rejects a factor-of-two or a sign error.
 
-**No first limit.** With no wall termination in the mechanism, `f -> 0+` as
-`P -> 0` (branching is linear in P, termination quadratic), so the model says
-"weakly explosive" at arbitrarily low pressure. A real vessel loses H to the
-wall and has a lower explosion bound, the first limit. This skeleton only
-reproduces the upper (second) limit. That is the price of four gas-phase steps
-and it is not papered over.
+**The first limit is in §5.** The 0.6.0 skeleton had no wall, so `f` had one
+zero. A real vessel loses H to the wall; that sink turns the same `f(P)` into a
+two-limit curve, and 0.7.0 adds it.
 
 **No third limit.** The model is isothermal; the thermal-explosion branch that
 closes the peninsula at high pressure requires the energy equation, which this
 crate does not integrate.
 
-## 5. The integrator
+## 5. The first limit: wall loss
+
+A vessel is a sink as well as a volume. H atoms that reach the wall recombine
+there, and at low pressure that loss outruns branching, so the chain dies below
+a pressure `P1` and only lives between `P1` and `P2`.
+
+**The model.** A sphere of radius `R` whose wall removes every arriving H
+(`gamma = 1`, the strongest possible sink). The slowest diffusion mode of a
+sphere decays at `D (pi/R)^2`, so the wall is a pseudo-first-order loss:
+
+```text
+k_w(T, c) = D_mix(T, p) * (pi/R)^2
+```
+
+`D_mix` is Chapman-Enskog with GRI-Mech's own Lennard-Jones parameters for H,
+H2 and O2 (transport section of `gri30.yaml`: 2.05 A / 145 K, 2.92 A / 38 K,
+3.458 A / 107.4 K) and Neufeld's `(1,1)` collision integral. Nothing is fitted:
+`D` is computed, `k_w` follows from geometry, and `P1` falls out of the same
+`f = 0` that gave `P2`.
+
+At 800 K and 1 atm, `D_H = 11.3 cm^2/s`; in a sphere of radius 2.5 cm,
+`k_w = 17.8 1/s` at 1 atm, scaling as `1/P` because `D` does. With branching
+linear in `P` and wall loss falling as `1/P`:
+
+```text
+f(P) = 2 k38 [O2] - k33 [O2] [M] - k_w(P)
+```
+
+has two zeros, one rising and one falling. At 800 K, H2:O2 = 2:1, r = 2.5 cm:
+
+| quantity | value |
+| --- | ---: |
+| `P1` (wall loss = branching) | 1593 Pa = 11.9 Torr |
+| `P2` (third body = branching) | 14648 Pa = 109.9 Torr |
+| explosive window | 11.9 - 109.9 Torr (ratio 9.2) |
+
+The wall moves `P2` by about 1% (14805 -> 14648 Pa) because `k_w` there is
+~100 1/s against ~9800 1/s of third-body loss. That is the check that the new
+term is a perturbation at the upper limit and the whole story at the lower one.
+
+Scaling laws the tests pin:
+
+- `P1 ∝ 1/R`: doubling the radius halves `k_w` and halves `P1` (pinned to 10%).
+- `P1 ∝ 1/sqrt(k38)`: a slower branching step lowers the first limit, which is
+  why weak mixtures are harder to ignite at low pressure.
+- `k_w ∝ 1/P` and `k_w ∝ 1/R^2`, both exact to `1e-9`.
+
+**What this model does not model.** `gamma = 1` is an upper bound: a seasoned
+or coated wall is less effective, which *lowers* `P1`; only H is lost (O, OH
+and HO2 also recombine, but H carries the chain); sphere geometry (a cylinder
+has eigenvalue `(2.4048/R)^2`, ~0.59 of the sphere's, so the same radius gives
+a lower `P1`); the bath stays at its initial 2:1 composition; continuum
+diffusion (the mean free path at `P1` is a few microns against a centimetre
+vessel). `P1` here demonstrates the mechanism; it is not a vessel rating.
+
+## 6. The integrator
 
 `stiff.rs` implements Alexander's two-stage SDIRK2:
 
@@ -170,11 +222,11 @@ Verification in `stiff.rs` (5 tests):
 | Robertson | mass conserved to 1e-9, all components non-negative, y3 -> 1, <2e4 steps to t = 1e5 s |
 | tolerance consistency | loose vs tight rtol agree to 1e-4 |
 
-## 6. What the model does not answer
+## 7. What the model does not answer
 
-- **Thermal initiation and wall loss.** The caller seeds the carrier; there is
-  no `H2 + M -> 2 H + M` and no wall sink, so no first limit and no ignition
-  delay.
+- **Thermal initiation.** The caller seeds the carrier; there is no
+  `H2 + M -> 2 H + M`, so no ignition delay. Wall loss exists (§5) but only for
+  H and only as a perfect absorber.
 - **HO2 chemistry.** HO2 is a terminal sink. `HO2 + H2`, `H2O2` formation and
   decomposition, and the chain-propagation role of HO2 are absent.
 - **Reverse reactions, fall-off, Troe.** All steps are forward and the
@@ -183,10 +235,10 @@ Verification in `stiff.rs` (5 tests):
   no thermal runaway, no flame.
 - **Transport.** Well-mixed cell only.
 
-Consequently Pc here is a reduced-mechanism demonstration, not a design or
-safety correlation for real hardware.
+Consequently `P1` and `P2` here are reduced-mechanism demonstrations, not design
+or safety correlations for real hardware.
 
-## 7. Sources
+## 8. Sources
 
 **GRI-Mech 3.0** — G. P. Smith, D. M. Golden, M. Frenklach, N. W. Moriarty,
 B. Eiteneer, M. Goldenberg, C. T. Bowman, R. K. Hanson, S. Song,
@@ -199,6 +251,15 @@ N2/ .00/ AR/ .00/`.
 The rate constants are published scientific values; no GRI-Mech file is
 redistributed in this repository.
 
+**Transport data** — the Lennard-Jones parameters for H, H2 and O2 are GRI-Mech
+3.0's own transport section (`gri30.yaml`, `transport:` block); the `(1,1)`
+collision integral is Neufeld's correlation: E. A. Neufeld, A. R. Janzen,
+R. A. Aziz, *Empirical equations to calculate 16 of the transport collision
+integrals for the Lennard-Jones potential*, J. Chem. Phys. 57, 1100 (1972).
+The mixture rule and the `0.0018583` prefactor are the standard Chapman-Enskog
+form: R. B. Bird, W. E. Stewart, E. N. Lightfoot, *Transport Phenomena*, 2nd
+ed., Wiley (2002), eq. (17.3-16).
+
 **SDIRK2** — R. Alexander, *Diagonally implicit Runge-Kutta methods for
 stiff ODEs*, SIAM J. Numer. Anal. 14, 1006 (1977).
 **Stiff integration practice** — E. Hairer, G. Wanner, *Solving Ordinary
@@ -208,13 +269,14 @@ Differential Equations II: Stiff and Differential-Algebraic Problems*,
 stiff ordinary differential equations with sparse Jacobians*, in
 *Numerical Analysis* (ed. R. K. Willoughby), Plenum (1966).
 
-## 8. Reproduce
+## 9. Reproduce
 
 ```text
 cargo run -p trit-chem-cli -- chain steps          # the four rows and k(800 K)
 cargo run -p trit-chem-cli -- chain limit          # f(P) sweep and Pc
+cargo run -p trit-chem-cli -- chain window         # wall loss, P1, P2, the window
+cargo run -p trit-chem-cli -- chain window 5.0     # same in a 10 cm diameter sphere
 cargo run -p trit-chem-cli -- chain run            # SDIRK2 at 0.5 / 1 / 2 Pc
-cargo run -p trit-chem-cli -- chain limit 1000     # same at 1000 K
 ```
 
 `chain run` output at 800 K, 2 ms (seed `[H] = 1e-9 M`):

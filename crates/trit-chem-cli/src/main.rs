@@ -442,6 +442,63 @@ fn chain(args: &[String]) {
             );
             println!("below Pc the H pool grows; above it H + O2 + M wins and the chain dies.");
         }
+        "window" => {
+            use trit_chem_core::wall::{WallLoss, crossing, with_wall};
+
+            let radius: f64 = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(2.5);
+            let tw: f64 = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(800.0);
+            let mw = with_wall(*m, WallLoss::h2_o2(radius));
+            println!("H2/O2 chain with wall loss at {tw} K, H2:O2 = 2:1, sphere r = {radius} cm\n");
+            println!(
+                "{:>8} {:>9} {:>10} {:>10} {:>10} {:>11}  verdict",
+                "P/Pa", "P/Torr", "branch/s", "term/s", "wall/s", "net 1/s"
+            );
+            for p in [
+                100.0, 300.0, 600.0, 1_000.0, 1_500.0, 2_000.0, 3_000.0, 5_000.0, 8_000.0,
+                12_000.0, 14_804.6, 20_000.0, 30_000.0, 50_000.0, 101_325.0,
+            ] {
+                let c = mw.state_at_pressure(&mix, tw, p);
+                let rep = mw.branching_report(&c, tw).expect("carrier present");
+                let c_total: f64 = c.iter().sum();
+                let wall = mw.wall.map_or(0.0, |w| w.rate(tw, c_total));
+                println!(
+                    "{:8.0} {:9.1} {:10.1} {:10.1} {:10.1} {:11.1}  {:?}",
+                    p,
+                    p / 133.322,
+                    rep.branching,
+                    rep.termination - wall,
+                    wall,
+                    rep.net,
+                    rep.verdict
+                );
+            }
+            let p1 = crossing(&mw, &mix, tw, 10.0, 5_000.0);
+            let p2 = crossing(&mw, &mix, tw, 5_000.0, 1e6);
+            match (p1, p2) {
+                (Some(p1), Some(p2)) => {
+                    println!(
+                        "\nP1 = {p1:.1} Pa = {:.1} Torr = {:.4} atm",
+                        p1 / 133.322,
+                        p1 / 101_325.0
+                    );
+                    println!(
+                        "P2 = {p2:.1} Pa = {:.1} Torr = {:.4} atm",
+                        p2 / 133.322,
+                        p2 / 101_325.0
+                    );
+                    println!(
+                        "explosive window: {:.0}-{:.0} Torr (ratio {:.2})",
+                        p1 / 133.322,
+                        p2 / 133.322,
+                        p2 / p1
+                    );
+                    println!(
+                        "outside the window the H pool decays: wall loss below P1, H + O2 + M above P2."
+                    );
+                }
+                _ => println!("\nno wall bracket: the mechanism has no first limit at this radius"),
+            }
+        }
         "run" => {
             let pc = m.critical_pressure(&mix, t, 1e2, 1e6).expect("bracket");
             println!("SDIRK2 integration of the 4-step H2/O2 mechanism at {t} K");
@@ -487,7 +544,9 @@ fn chain(args: &[String]) {
             }
         }
         other => {
-            eprintln!("unknown chain subcommand {other:?}; use steps | limit | run [T]");
+            eprintln!(
+                "unknown chain subcommand {other:?}; use steps | limit | window [r_cm] [T] | run [T]"
+            );
             std::process::exit(2);
         }
     }

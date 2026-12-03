@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.7.0 (2026-12-03) - the first explosion limit
+
+### Added
+
+- **`wall`** - diffusion-limited loss of H at a spherical vessel wall:
+  `k_w = D_mix (pi/R)^2`, with `D_mix` from Chapman-Enskog on GRI-Mech's own
+  Lennard-Jones parameters (H 2.05 A / 145 K, H2 2.92 A / 38 K,
+  O2 3.458 A / 107.4 K) and Neufeld's `(1,1)` collision integral.
+  `WallLoss::h2_o2(r)`, `wall::with_wall`, `wall::crossing`.
+- `Mechanism.wall: Option<WallLoss>` - wall-free mechanisms keep the 0.6.0
+  numbers exactly; `derivatives_into` and `branching_report` add the wall term
+  only when it is set.
+- CLI `chain window [radius_cm] [T]`: the f(P) sweep with branch / third-body /
+  wall columns, and both roots.
+
+### Verified
+
+- 800 K, H2:O2 = 2:1, sphere r = 2.5 cm: **P1 = 1593 Pa = 11.9 Torr**,
+  **P2 = 14648 Pa = 109.9 Torr**, explosive window 12-110 Torr (ratio 9.2).
+- The wall moves P2 by about 1% (14805 -> 14648 Pa): `k_w` there is ~100 1/s
+  against ~9800 1/s of third-body loss, so the new term perturbs the upper
+  limit and owns the lower one.
+- `D(H in 2:1 H2/O2) = 11.3 cm2/s` at 800 K, 1 atm. Tests pin `D ~ 1/P`,
+  `k_w ~ 1/R^2` (exact) and `P1 ~ 1/R` (10%).
+- Simulation: 2 ms from a 1e-9 M H seed - 0.5 P1 shrinks the pool below 0.5x,
+  mid-window grows more than 10x, 2 P2 decays more than 100x.
+
+### Limits
+
+`gamma = 1` (a perfect absorber) is an upper bound on the loss, so a real wall
+gives a lower `P1`; only H is lost; sphere geometry; the bath is frozen at 2:1;
+continuum diffusion. `P1` demonstrates the mechanism, not a vessel rating.
+Still no third limit: that needs the energy equation.
+
 ## 0.6.0 (2026-12-03) - chain reactions and a stiff integrator
 
 ### Added

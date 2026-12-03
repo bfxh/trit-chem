@@ -28,6 +28,7 @@ pub mod species;
 pub mod state;
 pub mod stiff;
 pub mod thermo;
+pub mod wall;
 
 mod elements_data;
 mod species_data;
@@ -40,6 +41,7 @@ pub use species::{Db, SPECIES, Species};
 pub use state::{ActivityModel, State};
 pub use stiff::{StiffConfig, StiffError, StiffReport, sdirk2};
 pub use thermo::{Cp, R, ShomateBlock, T0};
+pub use wall::WallLoss;
 
 /// Crate version, mirrored into CLI diagnostics.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

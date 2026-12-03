@@ -5,7 +5,7 @@ Built as the chemistry foundation (AE-ENGINE `F0`) for the simulation game: real
 elements, real formation energies, reactions ranked by Gibbs energy instead of a
 hand-written recipe table.
 
-Status: **M0, local only, not published.** 85 tests pass (`cargo test --workspace`).
+Status: **0.7.0, public.** 93 tests pass (`cargo test --workspace`).
 
 ## What works today
 
@@ -16,6 +16,7 @@ cargo run -p trit-chem-cli -- phase     # ice / liquid / vapour equilibrium vs T
 cargo run -p trit-chem-cli -- melt      # NaCl and Fe melting, phase at each T
 cargo run -p trit-chem-cli -- boil      # NaCl and Fe boiling / sublimation vs T
 cargo run -p trit-chem-cli -- chain limit  # H2/O2 second explosion limit
+cargo run -p trit-chem-cli -- chain window # wall loss: first limit and the window
 cargo run -p trit-chem-cli -- chain run    # stiff SDIRK2 chain simulation
 
 == ranked by standard dG at 298.15 K (kJ per extent unit) ==
@@ -63,10 +64,18 @@ $ cargo run -p trit-chem-cli -- chain limit
 Pc = 14804.6 Pa = 111.0 Torr = 0.1461 atm
 ```
 
-Only the upper limit is reproduced: there is no wall termination in the
-mechanism, so the first limit is out of scope. `docs/CHAIN.md` carries the
-derivation (including why the branching step is `+2`, not `+1`) and the
-integrator's limits.
+`chain window` adds a diffusion-limited wall sink, which brings in the lower
+limit as well, so the skeleton has the full peninsula:
+
+```text
+$ cargo run -p trit-chem-cli -- chain window
+P1 = 1592.8 Pa = 11.9 Torr = 0.0157 atm
+P2 = 14648.4 Pa = 109.9 Torr = 0.1446 atm
+explosive window: 12-110 Torr (ratio 9.20)
+```
+
+`docs/CHAIN.md` carries the derivations (including why the branching step is
+`+2`, not `+1`, and why `P1 ∝ 1/R`) and the limits.
 
 ## Quick start
 
@@ -106,9 +115,10 @@ cargo run -p trit-chem-cli -- check     # data self-consistency
 - **Stiff integration is deliberately small.** `sdirk2` is L-stable and adaptive
   but second-order with a dense `O(n^3)` LU and a frozen numerical Jacobian, so
   it is for the tens-of-species networks here, not detailed mechanisms. The
-  H2/O2 chain skeleton is isothermal and forward-only, lacks wall loss and HO2
-  chemistry, and reproduces only the second explosion limit; do not use its
-  111 Torr as a safety number. See `docs/CHAIN.md`.
+  H2/O2 chain skeleton is isothermal and forward-only, lacks HO2 chemistry and
+  thermal initiation, and its first limit assumes a spherical vessel whose wall
+  removes every H that arrives (`gamma = 1`, an upper bound on the loss). Both
+  limits are demonstrations, not safety numbers. See `docs/CHAIN.md`.
 - **Element data** comes from mendeleev 1.3.0 (MIT). The build script
   downloads a pinned wheel, verifies its SHA-256 and commits only derived
   facts. The CC BY-SA source used in the first draft has been removed; see

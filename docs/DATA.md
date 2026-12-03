@@ -9,6 +9,7 @@ Every generated Rust table has a generator; nothing was typed by hand into
 | Common oxidation states | CRC Handbook 97th ed., table "Oxidation states of the elements" | curated dict in `gen_elements.py` | facts |
 | Shomate coefficients (32 WebBook pages fetched; 25 of the 56 species carry fits, up to 5 ranges each) | NIST WebBook / NIST-JANAF (Chase 1998) | `scripts/fetch_shomate.py` | US Government compilation; attribution required |
 | 25 C `dHf`, `dGf`, `S` for 56 species | NIST-JANAF and NBS/CODATA, transcribed in `data/external/thermo_table.txt` | curated list in `gen_thermo.py` | facts with source column per row |
+| Lennard-Jones parameters for H, H2, O2 (wall-loss diffusion coefficient) | GRI-Mech 3.0 transport section, cross-checked against Cantera `data/gri30.yaml` | transcribed as constants in `wall.rs` | facts |
 | Standard reduction potentials (38 couples) | same 25 C compilation, Table 3 | curated list in `redox.rs` | facts |
 
 Each `Species` row carries a `source` field pointing at `NIST-JANAF 4th ed.

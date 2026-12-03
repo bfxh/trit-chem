@@ -273,8 +273,16 @@ The non-obvious number is the carrier delta: `H + O2 -> O + OH` is declared
 `+2`, not `+1`, because one event plus its two propagation partners turns one H
 into three. Counting `+1` halves the predicted critical pressure. The declaration
 is checked against the ODE by a dedicated test, and the derivation, the reduced
-mechanism's boundaries (isothermal, forward-only, HO2 sink, no wall loss, no
-first or third limit) and the sources are in `docs/CHAIN.md`.
+mechanism's boundaries (isothermal, forward-only, HO2 sink, wall loss for H only)
+and the sources are in `docs/CHAIN.md`.
+
+Version 0.7.0 adds the wall: `wall::WallLoss` is a sphere's diffusion-limited H
+sink, `k_w = D (pi/R)^2`, with `D` computed from GRI's transport parameters
+(Chapman-Enskog plus Neufeld's collision integral). The same `f(P)` then has two
+zeros - 11.9 Torr and 109.9 Torr at 800 K, 2:1, r = 2.5 cm - so the reduced
+mechanism closes the peninsula at both ends. The wall term exists only when the
+mechanism carries one, so the 0.6.0 numbers are unchanged, and the second limit
+moves by 1% when it does.
 
 Deliberate limits of the integrator: second order only, dense `O(n^3)` LU, frozen
 Jacobian, no events or dense output; it is for the tens-of-species networks here,

@@ -77,6 +77,15 @@ V. V. Lissianski, Z. Qin, GRI-Mech 3.0.**
 for reaction 33 are transcribed from `grimech30.dat` (1999-07-30) and cross-checked
 against Cantera's `data/gri30.yaml`. See `docs/CHAIN.md`.
 
+**E. A. Neufeld, A. R. Janzen, R. A. Aziz, Empirical Equations to Calculate 16
+of the Transport Collision Integrals for the Lennard-Jones (12-6) Potential.**
+J. Chem. Phys. 57, 1100 (1972). *Citation only.* The `(1,1)` collision integral
+behind `wall.rs`'s diffusion coefficient.
+
+**R. B. Bird, W. E. Stewart, E. N. Lightfoot, Transport Phenomena, 2nd ed.**
+Wiley (2002). *Citation only.* Chapman-Enskog binary diffusion (eq. 17.3-16)
+and the mixture rule used for H in the H2/O2 bath.
+
 **R. Alexander, Diagonally implicit Runge-Kutta methods for stiff ODEs.**
 SIAM J. Numer. Anal. 14, 1006 (1977). *Citation only.* The SDIRK2 coefficients
 (`gamma = 1 - 1/sqrt(2)`) used by `stiff.rs`.
