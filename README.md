@@ -5,7 +5,7 @@ Built as the chemistry foundation (AE-ENGINE `F0`) for the simulation game: real
 elements, real formation energies, reactions ranked by Gibbs energy instead of a
 hand-written recipe table.
 
-Status: **M0, local only, not published.** 28 tests pass (`cargo test --workspace`).
+Status: **M0, local only, not published.** 85 tests pass (`cargo test --workspace`).
 
 ## What works today
 
@@ -15,6 +15,8 @@ cargo run -p trit-chem-cli -- kiln      # CaCO3 -> CaO + CO2 over temperature
 cargo run -p trit-chem-cli -- phase     # ice / liquid / vapour equilibrium vs T
 cargo run -p trit-chem-cli -- melt      # NaCl and Fe melting, phase at each T
 cargo run -p trit-chem-cli -- boil      # NaCl and Fe boiling / sublimation vs T
+cargo run -p trit-chem-cli -- chain limit  # H2/O2 second explosion limit
+cargo run -p trit-chem-cli -- chain run    # stiff SDIRK2 chain simulation
 
 == ranked by standard dG at 298.15 K (kJ per extent unit) ==
  -523.820  2Na(s) + 2H+(aq) -> 2Na+(aq) + H2(g)
@@ -39,11 +41,32 @@ Delivered in M0:
 | Species | 56 species (inorganic gases, metals, oxides, aqueous ions, molten and vapour salt/iron) with dHf/dGf/S at 25 C |
 | Activities | Davies ionic-strength correction (switchable to ideal); ionic strength reported by the CLI |
 | Reactions | element + charge balance checking, dG/dH/dS, K, reaction quotient |
-| Kinetics | Arrhenius rate constants, mass action, fixed-step RK4 |
+| Kinetics | Arrhenius rate constants, mass action, fixed-step RK4, adaptive L-stable SDIRK2 for stiff networks, radical chain bookkeeping |
 | Equilibrium | forward-only downhill cascade limited by the first exhausted reagent |
 | Rules | acid + metal, metal + water, neutralization, combustion, precipitation, displacement, water/salt/metal phase transitions (melt, boil, sublime and the reverse) |
 | Redox | 38 half-reactions with E0, Nernst equation, cell potential |
-| CLI | `demo`, `check`, `elements`, `thermo`, `kiln`, `phase`, `melt`, `boil` |
+| CLI | `demo`, `check`, `elements`, `thermo`, `kiln`, `phase`, `melt`, `boil`, `chain` |
+
+### Chain reactions
+
+The first stiff-kinetics path in the crate: elementary steps are tagged
+initiation / propagation / branching / termination and carry an explicit
+`carrier_delta`, and the network is integrated with an L-stable SDIRK2. A four
+step H2/O2 skeleton reproduces the second explosion limit:
+
+```text
+$ cargo run -p trit-chem-cli -- chain limit
+   P/atm       P/Pa      [H2]/M     branch/s       term/s     net 1/s  verdict
+   0.020       2026    2.031e-4       1344.6        184.0      1160.5  Explosive
+   0.100      10132    1.016e-3       6722.8       4601.2      2121.6  Explosive
+   0.150      15199    1.523e-3      10084.3      10352.8      -268.5  Decaying
+Pc = 14804.6 Pa = 111.0 Torr = 0.1461 atm
+```
+
+Only the upper limit is reproduced: there is no wall termination in the
+mechanism, so the first limit is out of scope. `docs/CHAIN.md` carries the
+derivation (including why the branching step is `+2`, not `+1`) and the
+integrator's limits.
 
 ## Quick start
 
@@ -54,6 +77,9 @@ cargo run -p trit-chem-cli -- kiln      # CaCO3 -> CaO + CO2 over temperature
 cargo run -p trit-chem-cli -- phase     # ice / liquid / vapour equilibrium vs T
 cargo run -p trit-chem-cli -- melt      # NaCl and Fe melting, phase at each T
 cargo run -p trit-chem-cli -- boil      # NaCl and Fe boiling / sublimation vs T
+cargo run -p trit-chem-cli -- chain steps  # the four H2/O2 rows with k(800 K)
+cargo run -p trit-chem-cli -- chain limit  # net branching factor vs pressure; Pc
+cargo run -p trit-chem-cli -- chain run    # 0.5 / 1 / 2 Pc through SDIRK2
 cargo run -p trit-chem-cli -- thermo "H2O(l)" "NaCl(s)"
 cargo run -p trit-chem-cli -- check     # data self-consistency
 ```
@@ -77,8 +103,12 @@ cargo run -p trit-chem-cli -- check     # data self-consistency
 - **The cascade is not a Gibbs minimiser.** It only moves downhill, one reaction
   at a time, and is path dependent. A White-Johnson-Dantzig element-potential
   solve is the M2 target; see `docs/PAPERS.md`.
-- **RK4 is not stiffness-safe.** Combustion mechanisms will need an implicit
-  integrator.
+- **Stiff integration is deliberately small.** `sdirk2` is L-stable and adaptive
+  but second-order with a dense `O(n^3)` LU and a frozen numerical Jacobian, so
+  it is for the tens-of-species networks here, not detailed mechanisms. The
+  H2/O2 chain skeleton is isothermal and forward-only, lacks wall loss and HO2
+  chemistry, and reproduces only the second explosion limit; do not use its
+  111 Torr as a safety number. See `docs/CHAIN.md`.
 - **Element data** comes from mendeleev 1.3.0 (MIT). The build script
   downloads a pinned wheel, verifies its SHA-256 and commits only derived
   facts. The CC BY-SA source used in the first draft has been removed; see
@@ -90,6 +120,7 @@ cargo run -p trit-chem-cli -- check     # data self-consistency
 crates/trit-chem-core/    engine (std only, no dependencies)
 crates/trit-chem-cli/     probe binary
 docs/DESIGN.md            model choices, error bands, audit of the v7.1 draft
+docs/CHAIN.md             chain bookkeeping, H2/O2 second limit, SDIRK2
 docs/PAPERS.md            annotated bibliography
 docs/DATA.md              data provenance and regeneration
 scripts/                  data generators (run from the repo root)
@@ -105,4 +136,4 @@ python scripts/gen_thermo.py       # curated table + shomate.json -> species_dat
 cargo test --workspace
 ```
 
-Licence: MIT. See `LICENSE`.
+Licence: MIT OR Apache-2.0, at your option. See `LICENSE`, `LICENSE-APACHE` and `NOTICE.md`.
