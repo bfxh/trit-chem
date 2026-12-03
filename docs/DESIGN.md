@@ -15,9 +15,9 @@ state {mol, V, T} ──► activities ──► Q ──► live dG
                                                      │
                                     ┌────────────────┴──────────────┐
                                     │                               │
-                            downhill cascade                  Arrhenius + RK4
-                            (equilibrium-ish,                 (explicit kinetics,
-                             deterministic, O(network))        stiff-hostile)
+                            downhill cascade             Arrhenius + RK4 / SDIRK2
+                            (equilibrium-ish,            (explicit for smooth nets,
+                             deterministic, O(network))   implicit for stiff ones)
 ```
 
 Two independent solvers are provided on purpose:
@@ -30,6 +30,9 @@ Two independent solvers are provided on purpose:
   global minimiser.
 * **Mass-action RK4** (`kinetics::rk4`) is for cases where the rates are known.
   It is explicit and therefore unsuitable for stiff combustion chemistry.
+* **SDIRK2** (`stiff::sdirk2`) is the stiff counterpart, and `chain` uses it to
+  integrate radical networks whose fastest mode is nanoseconds against a
+  millisecond window.
 
 ## 2. Thermochemistry
 
@@ -251,7 +254,33 @@ comes out 1-3% low near the boiling point.
   on the list in `docs/DATA.md`; the fix is the same plateau idea as the lower
   bridge, applied above `hi`.
 
-## 5. Audit of the AE-ENGINE v7.1 F0 numbers
+## 5. Stiff chain kinetics
+
+M0 shipped only fixed-step RK4. It is explicit, so its step is bounded by the
+fastest eigenvalue; radical chemistry (lifetimes of nanoseconds against product
+build-up over milliseconds) makes that unusable. Version 0.6.0 adds two modules:
+
+- `stiff::sdirk2` — two-stage, second-order, L-stable SDIRK2 (Alexander,
+  `gamma = 1 - 1/sqrt(2)`), adaptive step doubling, simplified Newton with a
+  frozen numerical Jacobian, dense LU with partial pivoting. Five tests, including
+  Robertson to `t = 1e5 s` where an explicit method needs ~5e11 steps.
+- `chain` — role-tagged elementary steps with an explicit carrier delta, the
+  quasi-steady net branching factor, critical pressure by bisection, and
+  simulation on the same integrator. A reduced four-step H2/O2 mechanism
+  reproduces the second explosion limit at **111 Torr** (800 K, H2:O2 = 2:1).
+
+The non-obvious number is the carrier delta: `H + O2 -> O + OH` is declared
+`+2`, not `+1`, because one event plus its two propagation partners turns one H
+into three. Counting `+1` halves the predicted critical pressure. The declaration
+is checked against the ODE by a dedicated test, and the derivation, the reduced
+mechanism's boundaries (isothermal, forward-only, HO2 sink, no wall loss, no
+first or third limit) and the sources are in `docs/CHAIN.md`.
+
+Deliberate limits of the integrator: second order only, dense `O(n^3)` LU, frozen
+Jacobian, no events or dense output; it is for the tens-of-species networks here,
+not for detailed mechanisms.
+
+## 6. Audit of the AE-ENGINE v7.1 F0 numbers
 
 The draft claims the F0 acceptance scenario is
 `钠+盐酸→H₂（ΔG=-402 优先），HCl 耗尽后钠+水（ΔG=-368）`.
@@ -280,7 +309,7 @@ The table stores `outer_shell_electrons` (the outermost shell) and
 `oxidation_states` separately; d-block elements have more valence electrons than
 their outer shell population.
 
-## 6. What "first principles" can and cannot mean here
+## 7. What "first principles" can and cannot mean here
 
 The draft says "reaction/function is computed, not looked up" and rejects
 preset reaction tables. The engine honours the spirit, with one unavoidable
@@ -298,7 +327,7 @@ qualification:
 So "no preset reaction table" is achievable; "no preset species data" is not,
 and the draft should say so.
 
-## 7. Roadmap
+## 8. Roadmap
 
 M1 (correctness within the current model):
 
@@ -316,7 +345,9 @@ M2 (model upgrades):
 
 1. White-Johnson-Dantzig element-potential Gibbs minimisation with condensed
    phase complementarity, replacing the forward-only cascade.
-2. Implicit/adaptive ODE integration for stiff kinetics.
+2. ~~Implicit/adaptive ODE integration for stiff kinetics.~~ Done in 0.6.0
+   (`stiff::sdirk2`, `chain`); still second-order and dense, so a higher-order
+   sparse solver remains the upgrade path for large mechanisms.
 3. Group-additivity estimator for unknown organics, with uncertainty carried into
    the ranking.
 4. Optional CALPHAD-style solution phases for alloys (smelting is a game system,
